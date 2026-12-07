@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IPv4 Address &amp; Subnet Calculator</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f766e'/%3E%3Cpath d='M18 22h28M32 22v20M18 42h10M36 42h10' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round'/%3E%3Ccircle cx='18' cy='22' r='4.5' fill='%235eead4'/%3E%3Ccircle cx='46' cy='22' r='4.5' fill='%235eead4'/%3E%3Ccircle cx='18' cy='42' r='4.5' fill='%23fde68a'/%3E%3Ccircle cx='46' cy='42' r='4.5' fill='%23fde68a'/%3E%3C/svg%3E"
+  />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("subnet-calc-theme");
+        var theme = saved === "dark" || saved === "light"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <main class="app-shell">
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="badge">IPv4 / CIDR</div>
+        <h1>IP Address &amp; Subnet Calculator</h1>
+        <p class="subtitle">
+          Calculate IPv4 subnet mask, network &amp; broadcast addresses, usable host range and convert Domain &harr; IPv4/IPv6 addresses.
+        </p>
+      </div>
+      <div class="header-controls">
+        <button
+          type="button"
+          id="theme-toggle"
+          class="theme-toggle"
+          aria-pressed="false"
+          aria-label="Switch to night mode"
+        >
+          <span class="theme-icon" id="theme-icon" aria-hidden="true">🌙</span>
+          <span id="theme-label">Night Mode</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace-grid">
+      <div class="sidebar-column">
+        <section class="card input-card" aria-labelledby="input-heading">
+      <h2 id="input-heading" class="sr-only">Subnet Input</h2>
+      <form id="subnet-form" novalidate>
+        <label for="cidr-input" class="input-label">IPv4 Address with CIDR Prefix</label>
+        <div class="input-row">
+          <input
+            id="cidr-input"
+            name="cidr"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="e.g. 192.168.1.10/26"
+            value="192.168.1.10/26"
+            aria-describedby="input-hint error-banner"
+          />
+          <button type="submit" class="btn btn-primary" id="calculate-btn">Calculate</button>
+          <button type="button" class="btn btn-secondary" id="clear-btn">Clear</button>
+        </div>
+        <p id="input-hint" class="input-hint">
+          Format: <code>A.B.C.D/CIDR</code> where each octet is <code>0–255</code> and CIDR is <code>0–32</code>.
+        </p>
+
+        <div class="slider-row">
+          <div class="slider-meta">
+            <label for="cidr-slider" class="slider-label">CIDR Prefix Slider</label>
+            <span id="slider-badge" class="slider-badge">/26 &middot; 255.255.255.192</span>
+          </div>
+          <input
+            id="cidr-slider"
+            type="range"
+            min="0"
+            max="32"
+            step="1"
+            value="26"
+            aria-label="CIDR prefix length"
+          />
+        </div>
+
+        <div class="presets" aria-label="Quick test examples">
+          <span class="presets-label">Quick examples:</span>
+          <button type="button" class="chip" data-cidr="192.168.1.10/26">192.168.1.10/26</button>
+          <button type="button" class="chip" data-cidr="192.168.1.10/24">192.168.1.10/24</button>
+          <button type="button" class="chip" data-cidr="10.0.0.5/30">10.0.0.5/30</button>
+          <button type="button" class="chip chip-danger" data-cidr="192.168.1.300/26">Invalid IP</button>
+          <button type="button" class="chip chip-danger" data-cidr="192.168.1.10/35">Invalid CIDR</button>
+        </div>
+
+        <div id="history-row" class="presets history-row" aria-label="Recent calculations" hidden>
+          <span class="presets-label">Recent:</span>
+          <div id="history-chips" class="history-chips"></div>
+          <button type="button" id="clear-history-btn" class="chip-link">Clear history</button>
+        </div>
+      </form>
+
+      <div id="error-banner" class="error-banner" role="alert" hidden>
+        <span class="error-icon" aria-hidden="true">!</span>
+        <div class="error-text">
+          <strong id="error-title">Invalid Input</strong>
+          <p id="error-message"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card converter-card" aria-labelledby="converter-heading">
+      <div class="results-header converter-header">
+        <div>
+          <h2 id="converter-heading">Domain &harr; IPv4 / IPv6 Converter</h2>
+          <p class="results-summary">
+            Enter a domain name, IPv4 address, or IPv6 address &mdash; lookup direction is detected automatically (no dropdown needed).
+          </p>
+        </div>
+        <span id="dns-mode-tag" class="tag">Auto-Detect</span>
+      </div>
+
+      <form id="dns-form" novalidate>
+        <label for="dns-input" class="input-label">Domain Name, IPv4, or IPv6 Address</label>
+        <div class="input-row">
+          <input
+            id="dns-input"
+            name="dns"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="e.g. google.com, 8.8.8.8, or 2001:4860:4860::8888"
+            aria-describedby="dns-hint dns-error-banner"
+          />
+          <button type="submit" class="btn btn-primary" id="dns-convert-btn">Convert</button>
+          <button type="button" class="btn btn-secondary" id="dns-clear-btn">Clear</button>
+        </div>
+        <p id="dns-hint" class="input-hint">
+          Domain &rarr; IP resolves <code>A</code> (IPv4) &amp; <code>AAAA</code> (IPv6) records; IPv4/IPv6 &rarr; Domain resolves <code>PTR</code> records via DNS-over-HTTPS.
+        </p>
+
+        <div class="presets" aria-label="Converter quick examples">
+          <span class="presets-label">Try:</span>
+          <button type="button" class="chip dns-chip" data-dns="google.com">google.com</button>
+          <button type="button" class="chip dns-chip" data-dns="8.8.8.8">8.8.8.8</button>
+          <button type="button" class="chip dns-chip" data-dns="2001:4860:4860::8888">2001:4860:4860::8888</button>
+          <button type="button" class="chip chip-danger dns-chip" data-dns="999.999.1.1">Invalid IP</button>
+        </div>
+      </form>
+
+      <div id="dns-error-banner" class="error-banner" role="alert" hidden>
+        <span class="error-icon" aria-hidden="true">!</span>
+        <div class="error-text">
+          <strong>Lookup Error</strong>
+          <p id="dns-error-message"></p>
+        </div>
+      </div>
+
+      <div id="dns-result" class="dns-result" aria-live="polite" hidden>
+        <div class="dns-result-header">
+          <span id="dns-result-direction" class="slider-badge"></span>
+          <span id="dns-result-meta" class="section-caption"></span>
+        </div>
+        <ul id="dns-records-list" class="dns-records-list"></ul>
+      </div>
+    </section>
+      </div>
+
+      <div class="main-column">
+        <section id="results-panel" class="card results-card" aria-labelledby="results-heading" aria-live="polite">
+      <div class="results-header">
+        <div>
+          <h2 id="results-heading">Subnet Details</h2>
+          <p id="results-summary" class="results-summary"></p>
+        </div>
+        <div class="results-actions">
+          <span id="address-tag" class="tag"></span>
+          <button type="button" id="copy-summary-btn" class="btn-copy-summary">Copy Summary</button>
+        </div>
+      </div>
+
+      <div class="results-grid">
+        <div class="metric">
+          <div class="metric-top">
+            <span class="metric-label">Input IPv4 / CIDR</span>
+            <button type="button" class="copy-btn" data-copy-target="res-input" aria-label="Copy Input IPv4 / CIDR">Copy</button>
+          </div>
+          <span class="metric-value" id="res-input">—</span>
+        </div>
+        <div class="metric">
+          <div class="metric-top">
+            <span class="metric-label">Subnet Mask</span>
+            <button type="button" class="copy-btn" data-copy-target="res-mask" aria-label="Copy Subnet Mask">Copy</button>
+          </div>
+          <span class="metric-value" id="res-mask">—</span>
+        </div>
+        <div class="metric">
+          <div class="metric-top">
+            <span class="metric-label">Wildcard Mask</span>
+            <button type="button" class="copy-btn" data-copy-target="res-wildcard" aria-label="Copy Wildcard Mask">Copy</button>
+          </div>
+          <span class="metric-value" id="res-wildcard">—</span>
+        </div>
+        <div class="metric">
+          <div class="metric-top">
+            <span class="metric-label">Network Address</span>
+            <button type="button" class="copy-btn" data-copy-target="res-network" aria-label="Copy Network Address">Copy</button>
+          </div>
+          <span class="metric-value highlight" id="res-network">—</span>
+        </div>
+        <div class="metric">
+          <div class="metric-top">
+            <span class="metric-label">Broadcast Address</span>
+            <button type="button" class="copy-btn" data-copy-target="res-broadcast" aria-label="Copy Broadcast Address">Copy</button>
+          </div>
+          <span class="metric-value highlight" id="res-broadcast">—</span>
+        </div>
+        <div class="metric">
+          <div class="metric-top">
+            <span class="metric-label">Usable Host Range</span>
+            <button type="button" class="copy-btn" data-copy-target="res-range" aria-label="Copy Usable Host Range">Copy</button>
+          </div>
+          <span class="metric-value" id="res-range">—</span>
+        </div>
+        <div class="metric">
+          <div class="metric-top">
+            <span class="metric-label">Total Addresses</span>
+            <button type="button" class="copy-btn" data-copy-target="res-total" aria-label="Copy Total Addresses">Copy</button>
+          </div>
+          <span class="metric-value" id="res-total">—</span>
+        </div>
+        <div class="metric">
+          <div class="metric-top">
+            <span class="metric-label">Usable Hosts</span>
+            <button type="button" class="copy-btn" data-copy-target="res-usable" aria-label="Copy Usable Hosts">Copy</button>
+          </div>
+          <span class="metric-value" id="res-usable">—</span>
+        </div>
+      </div>
+
+      <div class="binary-section">
+        <div class="binary-header">
+          <h3>Binary Breakdown</h3>
+          <div class="legend">
+            <span class="legend-item"><span class="swatch swatch-net"></span>Network bits (<span id="net-bits-count">26</span>)</span>
+            <span class="legend-item"><span class="swatch swatch-host"></span>Host bits (<span id="host-bits-count">6</span>)</span>
+          </div>
+        </div>
+        <div class="binary-table" id="binary-table"></div>
+      </div>
+
+      <div class="ip-check-section">
+        <div class="section-header-inline">
+          <h3>IP Membership Checker</h3>
+          <span class="section-caption">Test whether another IPv4 address belongs to this subnet.</span>
+        </div>
+        <div class="check-row">
+          <input
+            id="check-ip-input"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="e.g. 192.168.1.50"
+            aria-label="IPv4 address to check against current subnet"
+          />
+          <button type="button" id="check-ip-btn" class="btn btn-secondary">Check IP</button>
+        </div>
+        <div id="check-ip-result" class="check-result" hidden></div>
+      </div>
+
+      <details class="math-drawer" id="math-drawer">
+        <summary>How It&rsquo;s Calculated (Step-by-Step)</summary>
+        <ol class="math-steps" id="math-steps"></ol>
+      </details>
+
+      <div class="siblings-section">
+        <div class="binary-header">
+          <h3>Sibling Subnets</h3>
+          <span id="siblings-subtitle" class="section-caption"></span>
+        </div>
+        <div class="table-scroll">
+          <table class="siblings-table">
+            <thead>
+              <tr>
+                <th>Subnet / CIDR</th>
+                <th>Usable Host Range</th>
+                <th>Broadcast</th>
+                <th>Usable Hosts</th>
+              </tr>
+            </thead>
+            <tbody id="siblings-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="empty-panel" class="card empty-card" hidden>
+      <p>Enter an IPv4 address and CIDR prefix above (for example, <code>192.168.1.10/26</code>) and click <strong>Calculate</strong>.</p>
+    </section>
+      </div>
+    </div>
+
+    <footer class="app-footer">
+      <p>&copy; <span id="copyright-year">2026</span> &middot; All rights are reserved to Khantil Patel.</p>
+    </footer>
+  </main>
+</body>
+</html>
